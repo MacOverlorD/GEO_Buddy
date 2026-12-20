@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · GEO Buddy</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="loginBox" class="card" hidden>
+  <h1>🔐 Admin</h1>
+  <form id="loginForm">
+    <label>รหัส Admin <span class="pw"><input id="pw" type="password" required autocomplete="current-password"><button type="button" class="eye" aria-label="แสดงรหัสผ่าน" aria-pressed="false"><svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button></span></label>
+    <button>เข้าสู่ระบบ</button>
+    <p id="loginMsg" role="alert"></p>
+  </form>
+</main>
+
+<div id="panel" hidden>
+  <header class="bar">
+    <b>Admin</b>
+    <span id="status" aria-live="polite"></span>
+    <button id="logout" class="ghost">ออก</button>
+  </header>
+  <div class="admin">
+    <section class="box players" aria-labelledby="playersTitle">
+      <h2 id="playersTitle">ผู้เล่นทั้งหมด (<span id="total">0</span>)</h2>
+      <p class="hint">☑ ติ๊กเพื่อเลือกทำคำสั่ง · แตะชื่อเพื่อดูตาราง</p>
+      <ul id="list" class="plist"></ul>
+    </section>
+
+    <section class="box board" id="board" aria-live="polite">
+      <div class="empty">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <p>เลือกผู้เล่นทางซ้ายเพื่อดูตาราง bingo</p>
+      </div>
+    </section>
+
+    <section class="box cmds" aria-label="แผงคำสั่ง">
+      <div class="group pick">
+        <h3>1 · เลือกคน · เลือกอยู่ <b id="selCount">0</b> คน</h3>
+        <div class="row-btns">
+          <button id="toggleAll" class="ghost">เลือกทั้งหมด</button>
+          <span class="sep" aria-hidden="true"></span>
+          <label class="inline"><input id="k" type="number" min="1" value="5"> คน</label>
+          <button id="random" class="ghost">🎲 สุ่มคน</button>
+        </div>
+      </div>
+      <div class="group reveal">
+        <h3>2 · เปิดคำใบ้ ให้ <b id="selCount2">0</b> คนที่เลือก</h3>
+        <div class="row-btns">
+          <label class="inline"><input id="n" type="number" min="1" max="27" value="1"> ใบ/คน</label>
+          <label class="inline check"><input id="balanced" type="checkbox" checked> กระจายให้ทุกช่องเท่ากัน</label>
+        </div>
+        <button id="reveal" class="wide">🔓 เปิดคำใบ้</button>
+      </div>
+      <div class="group hist">
+        <div class="hhead">
+          <h3>ประวัติคำสั่ง</h3>
+          <button id="undo" class="ghost" disabled>↩ ย้อนคำสั่งล่าสุด</button>
+        </div>
+        <ol id="history" class="hlist" aria-live="polite"><li class="hempty">ยังไม่มีคำสั่ง</li></ol>
+      </div>
+    </section>
+  </div>
+</div>
+<script type="module">
+import { auth, db, currentUser, $ } from '/app.js';
+import { ADMIN_EMAIL, unlock, randomReveal, openedSlots, relock, progress, shuffle } from '/game.js';
+import { signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { collection, doc, onSnapshot, writeBatch, serverTimestamp, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+const u = await currentUser();
+if (u && u.email !== ADMIN_EMAIL) { await signOut(auth); location.reload(); }
+if (!u) {
+  $('loginBox').hidden = false;
+  $('loginForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $('pw').value); location.reload(); }
+    catch (err) { $('loginMsg').textContent = err.code === 'auth/network-request-failed' ? 'ต้องต่อเน็ตตอน login' : 'รหัสไม่ถูกต้อง'; }
+  };
+} else start();
+
+function start() {
+  $('panel').hidden = false;
+  $('logout').onclick = () => signOut(auth).then(() => location.reload());
+  const players = {}, boards = {}, selected = new Set();
+  let viewing = null; // uid shown in the board box; separate from the checkbox selection
+  const full = uid => progress(boards[uid]?.cells ?? []) >= 27;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const allSelected = () => selected.size > 0 && selected.size === Object.keys(boards).length;
+  const showCount = () => {
+    $('selCount').textContent = $('selCount2').textContent = selected.size;
+    $('toggleAll').textContent = allSelected() ? 'ล้าง' : 'เลือกทั้งหมด';
+  };
+
+  function render() {
+    const uids = Object.keys(players).filter(id => boards[id])
+      .sort((a, b) => players[a].nickname.localeCompare(players[b].nickname, 'th'));
+    $('total').textContent = uids.length;
+    $('list').replaceChildren(...uids.map(uid => {
+      const p = players[uid], li = el('li', 'prow' + (uid === viewing ? ' viewing' : ''));
+      const box = el('input'); box.type = 'checkbox'; box.checked = selected.has(uid);
+      box.setAttribute('aria-label', `เลือก ${p.nickname}`);
+      box.onchange = () => { box.checked ? selected.add(uid) : selected.delete(uid); showCount(); };
+      const view = el('button', 'view');
+      view.setAttribute('aria-current', uid === viewing);
+      view.append(el('span', 'emo', p.emoji), el('span', 'name', p.nickname), el('span', 'prog', `${progress(boards[uid].cells)}/27`));
+      view.onclick = () => { viewing = uid; render(); };
+      const tick = el('label', 'tick'); tick.append(box);
+      li.append(tick, view);
+      return li;
+    }));
+    showCount();
+    renderBoard();
+  }
+
+  function renderBoard() {
+    const p = players[viewing], b = boards[viewing];
+    if (!p || !b) return;
+    const head = el('header', 'bhead');
+    head.append(el('span', 'emo', p.emoji), el('b', 'bname', p.nickname), el('span', 'prog', `${progress(b.cells)}/27 คำใบ้`));
+    const grid = el('div', 'agrid');
+    b.cells.forEach((c, i) => {
+      const n = Object.keys(c.revealed).length, cell = el('div', 'acell' + (n === 3 ? ' done' : n ? '' : ' none'));
+      const top = el('div', 'ctop');
+      top.append(el('span', 'emo', c.emoji), el('span', 'who', players[p.targets[i]]?.nickname ?? ''), el('span', 'cnt', `${n}/3`));
+      const ol = el('ol', 'slots');
+      [0, 1, 2].forEach(s => ol.append(s in c.revealed ? el('li', 'open', c.revealed[s]) : el('li', 'closed', '🔒 ปิดอยู่')));
+      cell.append(top, ol);
+      grid.append(cell);
+    });
+    $('board').replaceChildren(head, grid);
+  }
+
+  const onErr = err => ($('status').textContent = 'โหลดไม่ได้: ' + err.code);
+  onSnapshot(collection(db, 'players'), s => { s.docChanges().forEach(c => (players[c.doc.id] = c.doc.data())); render(); }, onErr);
+  onSnapshot(collection(db, 'boards'), { includeMetadataChanges: true }, s => {
+    s.docChanges().forEach(c => (boards[c.doc.id] = c.doc.data()));
+    $('status').textContent = s.metadata.fromCache ? '🔴 ออฟไลน์ (unlock จะส่งเมื่อมีเน็ต)'
+      : s.metadata.hasPendingWrites ? '🟡 กำลังส่ง...' : '🟢 ออนไลน์';
+    render();
+  }, onErr);
+
+  $('toggleAll').onclick = () => { allSelected() ? selected.clear() : Object.keys(boards).forEach(id => selected.add(id)); render(); };
+  $('random').onclick = () => {
+    selected.clear();
+    shuffle(Object.keys(boards).filter(id => !full(id))).slice(0, +$('k').value).forEach(id => selected.add(id));
+    render();
+  };
+
+  // balanced = fewest-opened cell first (unlock); unticked = any closed hint at random (randomReveal)
+  $('reveal').onclick = () => $('balanced').checked
+    ? reveal(unlock, +$('n').value, 'เปิดคำใบ้ (กระจายเท่ากัน)')
+    : reveal(randomReveal, +$('n').value, 'เปิดคำใบ้ (สุ่มอิสระ)');
+
+  // not awaited: offline, the write sits in Firestore's queue and syncs when the network returns
+  const commit = batch => batch.commit().catch(err => alert('บันทึกไม่สำเร็จ: ' + err.message));
+
+  function reveal(fn, n, label) {
+    if (!selected.size || !(n >= 1)) return alert('เลือกคนและใส่จำนวนคำใบ้ก่อน');
+    if (!confirm(`${label}: เปิดคนละ ${n} คำใบ้ ให้ ${selected.size} คน?`)) return;
+    const batch = writeBatch(db), entries = [];
+    for (const uid of selected) {
+      const p = players[uid], before = boards[uid].cells;
+      const { cells } = fn(before, (i, slot) => players[p.targets[i]].hints[slot], n);
+      boards[uid] = { ...boards[uid], cells }; // update locally now so a second click builds on this one
+      batch.update(doc(db, 'boards', uid), { cells, updatedAt: serverTimestamp() });
+      entries.push({ uid, slots: openedSlots(before, cells) });
+    }
+    // history goes in the same batch, so a command and its record are saved together or not at all
+    batch.set(doc(collection(db, 'history')), { t: Date.now(), label, n, entries, undone: false });
+    commit(batch);
+    selected.clear();
+    render();
+  }
+
+  // ---- history + undo
+  let history = [];
+  const hint = h => h.entries.reduce((s, e) => s + e.slots.length, 0);
+  const time = t => new Date(t).toLocaleTimeString('th', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // shortcut: only the last 50 commands are loaded, so undo can't reach further back; enough for one camp day
+  onSnapshot(query(collection(db, 'history'), orderBy('t', 'desc'), limit(50)), s => {
+    history = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderHistory();
+  }, onErr);
+
+  function renderHistory() {
+    $('undo').disabled = !history.some(h => !h.undone);
+    if (!history.length) return $('history').replaceChildren(el('li', 'hempty', 'ยังไม่มีคำสั่ง'));
+    $('history').replaceChildren(...history.map(h => {
+      const li = el('li', h.undone ? 'undone' : ''), det = el('details'), sum = el('summary');
+      sum.append(el('time', '', time(h.t)), ` ${h.label} · ${h.entries.length} คน · +${hint(h)} ใบ`);
+      sum.title = sum.textContent; // full text on hover when the line is cut off
+      if (h.undone) sum.append(el('span', 'tag', 'ย้อนแล้ว'));
+      det.append(sum, el('p', '', h.entries.map(e => `${players[e.uid]?.emoji ?? ''}${players[e.uid]?.nickname ?? '?'} +${e.slots.length}`).join(' · ')));
+      li.append(det);
+      return li;
+    }));
+  }
+
+  $('undo').onclick = () => {
+    const h = history.find(x => !x.undone);
+    if (!h) return;
+    if (!confirm(`ย้อนคำสั่ง ${time(h.t)} "${h.label}"\nปิดคำใบ้คืน ${hint(h)} ใบ จาก ${h.entries.length} คน?`)) return;
+    const batch = writeBatch(db);
+    for (const e of h.entries) {
+      if (!boards[e.uid]) continue;
+      const cells = relock(boards[e.uid].cells, e.slots);
+      boards[e.uid] = { ...boards[e.uid], cells };
+      batch.update(doc(db, 'boards', e.uid), { cells, updatedAt: serverTimestamp() });
+    }
+    batch.update(doc(db, 'history', h.id), { undone: true, undoneAt: Date.now() });
+    h.undone = true; // locally too, so a fast second click undoes the one before, not this one again
+    commit(batch);
+    render(); renderHistory();
+  };
+}
+</script>
+</body>
+</html>

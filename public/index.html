@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GEO Buddy</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="card">
+  <h1>✨ GEO Buddy</h1>
+  <p class="sub">ตามหาเจ้าของสัตว์ทั้ง 9 ตัวให้เจอ</p>
+  <form id="form">
+    <label>ชื่อเล่น
+      <input id="nick" list="nicks" required autocomplete="username">
+    </label>
+    <datalist id="nicks"></datalist>
+    <label>รหัสนักศึกษา 4 ตัวท้าย
+      <span class="pw"><input id="pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required autocomplete="current-password"><button type="button" class="eye" aria-label="แสดงรหัสผ่าน" aria-pressed="false"><svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button></span>
+    </label>
+    <button>เข้าเล่น</button>
+    <p id="msg" role="alert"></p>
+  </form>
+</main>
+<script type="module">
+import { auth, db, currentUser, $ } from '/app.js';
+import { emailOf, passOf, ADMIN_EMAIL } from '/game.js';
+import { signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+const go = () => location.replace('/bingo.html');
+const u = await currentUser();
+// an admin login saved here comes from before the admin page had its own session: drop it
+if (u?.email === ADMIN_EMAIL) await signOut(auth);
+else if (u) go();
+
+getDoc(doc(db, 'meta', 'public'))
+  .then(s => (s.data()?.nicknames ?? []).forEach(n => $('nicks').append(new Option(n))))
+  .catch(() => {});
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('msg').textContent = 'กำลังเข้า...';
+  try {
+    await signInWithEmailAndPassword(auth, emailOf($('nick').value), passOf($('pin').value));
+    go();
+  } catch (err) {
+    $('msg').textContent = err.code === 'auth/network-request-failed'
+      ? 'ไม่มีอินเทอร์เน็ต: ต้องต่อเน็ตตอน login ครั้งแรก'
+      : err.code === 'auth/too-many-requests' ? 'ลองผิดหลายครั้งเกินไป รอสักครู่' : 'ชื่อเล่นหรือรหัสไม่ถูกต้อง';
+  }
+};
+</script>
+</body>
+</html>

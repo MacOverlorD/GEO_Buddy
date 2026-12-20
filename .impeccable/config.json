@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-20T14:40:26.499Z",
+        "reason": "user confirmed: keep the original cream background"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/admin.html"
+        ],
+        "createdAt": "2026-12-20T14:40:27.272Z",
+        "reason": "user confirmed: keep the original cream background"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/bingo.html"
+        ],
+        "createdAt": "2026-12-20T15:58:02.912Z",
+        "reason": "user confirmed: keep the original cream background"
+      }
+    ]
+  }
+}

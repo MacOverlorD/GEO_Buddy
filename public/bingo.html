@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bingo ของฉัน · GEO Buddy</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="play">
+<header class="phead">
+  <div class="who-row">
+    <span id="me" class="me-emo" aria-hidden="true"></span>
+    <div class="me-text">
+      <span class="me-label">สัตว์ของฉัน</span>
+      <b id="nick" class="me-name"></b>
+      <span id="status" class="me-status" aria-live="polite">กำลังโหลด...</span>
+    </div>
+    <button id="logout" class="ghost">ออกจากระบบ</button>
+  </div>
+  <div class="prog-row">
+    <div id="pbar" class="pbar" role="progressbar" aria-label="คำใบ้ที่เปิดแล้ว" aria-valuemin="0" aria-valuemax="27" aria-valuenow="0"><span id="pfill"></span></div>
+    <span class="ptext">เปิดแล้ว <b id="count">0</b>/27</span>
+  </div>
+</header>
+
+<main class="pmain">
+  <p id="news" class="news" role="status" hidden></p>
+  <div class="play-grid">
+    <section aria-label="ตาราง bingo">
+      <div id="grid" class="grid"></div>
+    </section>
+    <section id="hints" class="hpanel" aria-live="polite" aria-label="คำใบ้ของช่องที่เลือก"></section>
+  </div>
+</main>
+
+<script type="module">
+import { auth, db, currentUser, $ } from '/app.js';
+import { ADMIN_EMAIL, progress, nickOf } from '/game.js';
+import { signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+const u = await currentUser();
+if (!u) location.replace('/');
+if (u?.email === ADMIN_EMAIL) { await signOut(auth); location.replace('/'); } // old shared admin session
+$('nick').textContent = nickOf(u.email);
+
+$('logout').onclick = () => confirm('ออกจากระบบ?') && signOut(auth).then(() => location.replace('/'));
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let cells = [], selected = 0;
+let justOpened = new Set(); // keys opened by the latest snapshot, for the reveal animation
+let prevOpen = null;        // null until the first snapshot, so the initial load doesn't animate
+
+// "New" = opened but not yet shown in the panel on this device. Keys are cellIndex*3+slot in localStorage.
+const SEEN = 'seen:' + u.uid;
+let seen = new Set(JSON.parse(localStorage.getItem(SEEN) ?? '[]'));
+const saveSeen = () => localStorage.setItem(SEEN, JSON.stringify([...seen]));
+const keysOf = i => Object.keys(cells[i].revealed).map(s => i * 3 + +s);
+const freshOf = i => keysOf(i).filter(k => !seen.has(k));
+
+function renderPanel() {
+  const c = cells[selected], fresh = new Set(freshOf(selected)), n = Object.keys(c.revealed).length;
+  const head = el('header', 'hp-head');
+  head.append(el('span', 'hp-emo', c.emoji), el('span', 'hp-title', 'คำใบ้ของช่องนี้'), el('span', 'hp-count', `${n}/3`));
+  const list = el('ol', 'hp-list');
+  [0, 1, 2].forEach(s => {
+    const k = selected * 3 + s, li = el('li');
+    li.append(el('span', 'hp-num', s + 1));
+    if (s in c.revealed) {
+      li.className = 'hcard open' + (fresh.has(k) ? ' new' : '') + (justOpened.has(k) ? ' reveal' : '');
+      if (fresh.has(k)) li.append(el('span', 'tag', 'ใหม่'));
+      li.append(el('span', 'hp-text', c.revealed[s]));
+    } else {
+      li.className = 'hcard locked';
+      li.append(lockIcon(), el('span', 'hp-text', 'ทำภารกิจเพื่อปลดล็อก'));
+    }
+    list.append(li);
+  });
+  $('hints').replaceChildren(head, list);
+  fresh.forEach(k => seen.add(k)); // shown in the panel = seen
+  saveSeen();
+}
+
+function lockIcon() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('lock');
+  s.innerHTML = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
+  return s;
+}
+
+function renderGrid() {
+  const total = cells.reduce((s, _, i) => s + freshOf(i).length, 0);
+  $('news').hidden = !total;
+  $('news').textContent = `✨ คำใบ้ใหม่ ${total} อัน · แตะช่องที่มีป้าย "ใหม่"`;
+  $('grid').replaceChildren(...cells.map((c, i) => {
+    const n = Object.keys(c.revealed).length, f = freshOf(i).length;
+    const b = el('button', 'cell' + (n === 3 ? ' full' : '') + (f ? ' fresh' : '') + (i === selected ? ' sel' : '')
+      + (keysOf(i).some(k => justOpened.has(k)) ? ' pop' : ''));
+    b.setAttribute('aria-pressed', i === selected);
+    b.setAttribute('aria-label', `${c.emoji} เปิดแล้ว ${n} จาก 3 คำใบ้${f ? ` มีคำใบ้ใหม่ ${f} อัน` : ''}`);
+    const dots = el('span', 'dots');
+    [0, 1, 2].forEach(s => dots.append(el('span', s < n ? 'dot on' : 'dot')));
+    b.append(el('span', 'cell-emo', c.emoji), dots);
+    if (f) b.append(el('span', 'badge', `ใหม่ ${f}`));
+    b.onclick = () => { selected = i; justOpened = new Set(); render(); };
+    return b;
+  }));
+}
+
+// panel first: it marks the selected cell's hints as seen, so the grid shows no "new" badge on it
+const render = () => { renderPanel(); renderGrid(); };
+
+onSnapshot(doc(db, 'boards', u.uid), { includeMetadataChanges: true }, snap => {
+  const d = snap.data();
+  if (!d) { $('status').textContent = 'ยังไม่มีกระดาน ติดต่อพี่ staff'; return; }
+  $('status').textContent = snap.metadata.fromCache ? '🔴 ออฟไลน์ · ข้อมูลล่าสุด' : '🟢 ออนไลน์';
+  // metadata-only update (online/offline): don't re-render, or a running reveal animation restarts
+  if (prevOpen && JSON.stringify(d.cells) === JSON.stringify(cells)) return;
+  cells = d.cells;
+  const open = new Set(cells.flatMap((_, i) => keysOf(i)));
+  justOpened = prevOpen ? new Set([...open].filter(k => !prevOpen.has(k))) : new Set();
+  prevOpen = open;
+  // forget hints that were closed again (admin undo), so a reopen shows as new
+  seen = new Set([...seen].filter(k => open.has(k)));
+  saveSeen();
+  $('me').textContent = d.me;
+  const p = progress(cells);
+  $('count').textContent = p;
+  $('pbar').setAttribute('aria-valuenow', p);
+  $('pfill').style.width = `${(p / 27) * 100}%`;
+  render();
+}, err => ($('status').textContent = 'โหลดไม่ได้: ' + err.code));
+</script>
+</body>
+</html>

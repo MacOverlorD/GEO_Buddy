@@ -1,0 +1,7 @@
+# personal data: names, emails, student IDs, PINs
+*.csv
+docs/id-fix.json
+*service-account*.json
+node_modules/
+.firebase/
+.impeccable/hook.cache.json
