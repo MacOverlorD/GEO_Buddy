@@ -24,6 +24,7 @@ form > button { width: 100%; margin-top: 8px; transition: transform .1s ease, fi
 form > button:active { transform: scale(.97); filter: brightness(.92); }
 @media (prefers-reduced-motion: reduce) { form > button { transition: none; } form > button:active { transform: none; } }
 button.ghost { background: transparent; color: var(--brand); border: 2px solid var(--brand); padding: 8px 12px; }
+button.ghost.danger { color: #b3261e; border-color: #b3261e; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: var(--card); box-shadow: 0 2px 8px #0001; }
 
 /* ---- admin: players (left, full height) | board (top right) / commands (bottom right) ---- */
@@ -81,7 +82,7 @@ button.ghost { background: transparent; color: var(--brand); border: 2px solid v
 button.wide { width: 100%; margin-top: 10px; }
 .hist { grid-column: 1 / -1; }
 .hhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.hhead h3 { margin: 0; }
+.hhead h3 { margin: 0 auto 0 0; }
 .hhead button { padding: 6px 12px; font-size: 14px; }
 button:disabled { opacity: .4; cursor: not-allowed; }
 /* fixed height: the panel never grows with the log, so the board above keeps its space */

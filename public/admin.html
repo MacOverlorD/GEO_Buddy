@@ -61,6 +61,7 @@
         <div class="hhead">
           <h3>ประวัติคำสั่ง</h3>
           <button id="undo" class="ghost" disabled>↩ ย้อนคำสั่งล่าสุด</button>
+          <button id="wipe" class="ghost danger">🧹 ล้างทั้งหมด</button>
         </div>
         <ol id="history" class="hlist" aria-live="polite"><li class="hempty">ยังไม่มีคำสั่ง</li></ol>
       </div>
@@ -71,7 +72,7 @@
 import { auth, db, currentUser, $ } from '/app.js';
 import { ADMIN_EMAIL, unlock, randomReveal, openedSlots, relock, progress, shuffle } from '/game.js';
 import { signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { collection, doc, onSnapshot, writeBatch, serverTimestamp, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { collection, doc, onSnapshot, writeBatch, serverTimestamp, query, orderBy, limit, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const u = await currentUser();
 if (u && u.email !== ADMIN_EMAIL) { await signOut(auth); location.reload(); }
@@ -217,6 +218,21 @@ function start() {
     h.undone = true; // locally too, so a fast second click undoes the one before, not this one again
     commit(batch);
     render(); renderHistory();
+  };
+
+  // debug reset: close every hint on every board and delete the whole history (animals and logins stay)
+  $('wipe').onclick = async () => {
+    const word = 'ล้าง';
+    if (prompt(`ปิดคำใบ้ทุกใบของทุกคน และลบประวัติทั้งหมด ย้อนกลับไม่ได้\nพิมพ์ "${word}" เพื่อยืนยัน`)?.trim() !== word) return;
+    const ops = Object.keys(boards).map(uid => {
+      boards[uid] = { ...boards[uid], cells: boards[uid].cells.map(c => ({ ...c, revealed: {} })) };
+      return b => b.update(doc(db, 'boards', uid), { cells: boards[uid].cells, updatedAt: serverTimestamp() });
+    });
+    (await getDocs(collection(db, 'history'))).forEach(d => ops.push(b => b.delete(d.ref)));
+    for (let i = 0; i < ops.length; i += 450) { // a batch holds at most 500 writes
+      const batch = writeBatch(db); ops.slice(i, i + 450).forEach(op => op(batch)); commit(batch);
+    }
+    render();
   };
 }
 </script>

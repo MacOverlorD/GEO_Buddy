@@ -12,7 +12,7 @@ service cloud.firestore {
     }
     // all hints + who is who: admin only
     match /players/{uid} { allow read: if isAdmin(); }
-    // unlock/undo log
-    match /history/{id} { allow read, create, update: if isAdmin(); }
+    // unlock/undo log; delete is for the admin reset button
+    match /history/{id} { allow read, create, update, delete: if isAdmin(); }
   }
 }
