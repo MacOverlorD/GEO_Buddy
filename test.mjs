@@ -1,6 +1,6 @@
 // Run: node test.mjs
 import assert from 'node:assert/strict';
-import { makeTargets, unlock, randomReveal, openedSlots, relock, progress, emailOf, nickOf, hintParts } from './public/game.js';
+import { makeTargets, unlock, randomReveal, openSlots, openedSlots, relock, progress, emailOf, nickOf, hintParts } from './public/game.js';
 
 for (const n of [10, 36, 37, 38]) {
   const t = makeTargets(n);
@@ -60,3 +60,14 @@ for (const n of ['มะลิ', 'ส้มโอ', 'ปุ๊กกี้', '�
 assert.match(emailOf(' ส้มโอหวาน '), /^[0-9a-f]+@geo-bingo\.app$/);
 assert.ok(emailOf('ส้มโอหวาน').split('@')[0].length <= 64, 'email local part fits');
 console.log('all tests passed');
+
+// starting hints: every board opens the same chosen hint of a given person, and never touches open ones
+{
+  const n = 37, t = makeTargets(n), start = [...Array(n)].map((_, p) => p % 3);
+  const hintOf = p => (i, s) => `p${t[p][i]}-${s}`;
+  const boards = t.map((_, p) => openSlots(Array.from({ length: 9 }, () => ({ revealed: {} })), hintOf(p), i => start[t[p][i]]).cells);
+  boards.forEach((cells, p) => cells.forEach((c, i) => assert.deepEqual(c.revealed, { [start[t[p][i]]]: `p${t[p][i]}-${start[t[p][i]]}` })));
+  const again = openSlots(boards[0], hintOf(0), i => start[t[0][i]]);
+  assert.equal(again.done, 0, 'second press opens nothing');
+}
+console.log('starting-hint tests passed');

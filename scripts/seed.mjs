@@ -7,31 +7,19 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { makeTargets, shuffle, emailOf, passOf, ADMIN_EMAIL } from '../public/game.js';
+import { readCSV, readStartSlots } from './csv.mjs';
 
 // Excel turned some student IDs into 1.25E+12; the real IDs go here.
 // Left out: 🐷 🐱 🐼 🐧 🐔, because some hints mention those animals.
 const ANIMALS = '🐶 🐭 🐹 🐰 🦊 🐻 🐨 🐯 🦁 🐮 🐸 🐵 🐦 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐢 🐍 🦎 🐙 🦑 🦐 🦀 🐡 🐠 🐬 🐳 🦈 🐊 🦒 🦓 🦘 🦔 🦥 🦦 🦩 🦚 🦜 🐘 🦛'.split(' ');
 
-function parseCSV(s) {
-  const rows = []; let row = [], f = '', q = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) { if (c !== '"') f += c; else if (s[i + 1] === '"') { f += '"'; i++; } else q = false; }
-    else if (c === '"') q = true;
-    else if (c === ',') { row.push(f); f = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
-    else f += c;
-  }
-  if (f || row.length) { row.push(f); rows.push(row); }
-  return rows;
-}
 
 const [csvPath, flag] = process.argv.slice(2);
 if (!csvPath) throw new Error('usage: node scripts/seed.mjs <file.csv> [--dry]');
 // student-ID fixes (personal data, gitignored): {"nickname": "full student ID"} next to the CSV
 const fixPath = join(dirname(csvPath), 'id-fix.json');
 const ID_FIX = existsSync(fixPath) ? JSON.parse(readFileSync(fixPath, 'utf8')) : {};
-const players = parseCSV(readFileSync(csvPath, 'utf8').replace(/^﻿/, '')).slice(1)
+const players = readCSV(csvPath).slice(1)
   .filter(r => r[3]?.trim())
   .map(r => {
     const nickname = r[3].trim().normalize('NFC');
@@ -43,6 +31,8 @@ const players = parseCSV(readFileSync(csvPath, 'utf8').replace(/^﻿/, '')).slic
 const dup = players.map(p => p.nickname).filter((n, i, a) => a.indexOf(n) !== i);
 if (dup.length) throw new Error(`ชื่อเล่นซ้ำ: ${dup.join(', ')}`);
 if (players.length > ANIMALS.length) throw new Error('สัตว์ไม่พอ เพิ่มใน ANIMALS');
+// which hint every board opens first for each person (optional docs/start-hints.csv)
+const startSlots = readStartSlots(join(dirname(csvPath), 'start-hints.csv'), players.map(p => p.nickname));
 
 const animals = shuffle(ANIMALS);
 players.forEach((p, i) => (p.emoji = animals[i]));
@@ -85,7 +75,8 @@ await auth.setCustomUserClaims(admin.uid, { admin: true });
 const batch = db.batch();
 players.forEach((p, i) => {
   // targets live only in the admin-only players doc, so boards never reveal who is who
-  batch.set(db.doc(`players/${p.uid}`), { nickname: p.nickname, emoji: p.emoji, hints: p.hints, targets: targets[i].map(t => players[t].uid) });
+  batch.set(db.doc(`players/${p.uid}`), { nickname: p.nickname, emoji: p.emoji, hints: p.hints, targets: targets[i].map(t => players[t].uid),
+    ...(startSlots && { startSlot: startSlots[p.nickname] }) });
   batch.set(db.doc(`boards/${p.uid}`), {
     me: p.emoji,
     cells: targets[i].map(t => ({ emoji: players[t].emoji, revealed: {} })),

@@ -11,7 +11,11 @@ service cloud.firestore {
       allow update: if isAdmin();
     }
     // all hints + who is who: admin only
-    match /players/{uid} { allow read: if isAdmin(); }
+    match /players/{uid} {
+      allow read: if isAdmin();
+      // only the starting-hint choice may change after seeding
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['startSlot']);
+    }
     // unlock/undo log; delete is for the admin reset button
     match /history/{id} { allow read, create, update, delete: if isAdmin(); }
   }

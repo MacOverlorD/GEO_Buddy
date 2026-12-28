@@ -59,6 +59,19 @@ export function randomReveal(cells, hintOf, n, rand = Math.random) {
   return { cells: out, done: chosen.length };
 }
 
+// Starting hints: cell i opens slot slotOf(i). Every board shows the same hint of a given person,
+// so trading hints at the start reveals nothing new.
+export function openSlots(cells, hintOf, slotOf) {
+  let done = 0;
+  const out = cells.map((c, i) => {
+    const s = slotOf(i);
+    if (s in c.revealed) return c;
+    done++;
+    return { ...c, revealed: { ...c.revealed, [s]: hintOf(i, s) } };
+  });
+  return { cells: out, done };
+}
+
 // Slots open in `after` but not in `before`, as cellIndex*3+slot (Firestore can't store nested arrays).
 export const openedSlots = (before, after) =>
   after.flatMap((c, i) => Object.keys(c.revealed).filter(s => !(s in before[i].revealed)).map(s => i * 3 + +s));
