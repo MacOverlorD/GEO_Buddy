@@ -70,7 +70,7 @@
 </div>
 <script type="module">
 import { auth, db, currentUser, $ } from '/app.js';
-import { ADMIN_EMAIL, unlock, randomReveal, openedSlots, relock, progress, shuffle } from '/game.js';
+import { ADMIN_EMAIL, unlock, randomReveal, openedSlots, relock, progress, shuffle, hintParts } from '/game.js';
 import { signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { collection, doc, onSnapshot, writeBatch, serverTimestamp, query, orderBy, limit, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
@@ -130,7 +130,10 @@ function start() {
       const top = el('div', 'ctop');
       top.append(el('span', 'emo', c.emoji), el('span', 'who', players[p.targets[i]]?.nickname ?? ''), el('span', 'cnt', `${n}/3`));
       const ol = el('ol', 'slots');
-      [0, 1, 2].forEach(s => ol.append(s in c.revealed ? el('li', 'open', c.revealed[s]) : el('li', 'closed', '🔒 ปิดอยู่')));
+      [0, 1, 2].forEach(s => {
+        if (!(s in c.revealed)) return ol.append(el('li', 'closed', '🔒 ปิดอยู่'));
+        const li = el('li', 'open'); hintParts(c.revealed[s]).forEach(([t, gold]) => li.append(gold ? el('b', 'gold', t) : t)); ol.append(li);
+      });
       cell.append(top, ol);
       grid.append(cell);
     });

@@ -1,4 +1,5 @@
-// Build the game from the Google Form CSV. WIPES all players/boards/accounts and recreates them.
+// Build the game from the Google Form CSV. WIPES all players/boards/accounts and recreates them,
+// then writes the answer sheet map.csv next to the CSV.
 //   Dry run (no Firebase):  node scripts/seed.mjs "<file.csv>" --dry
 //   Login sheet:            node scripts/seed.mjs "<file.csv>" --logins   (writes logins.csv next to the CSV)
 //   Real:  set GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> and ADMIN_PASSWORD=<6+ chars>, then
@@ -46,6 +47,8 @@ if (players.length > ANIMALS.length) throw new Error('สัตว์ไม่�
 const animals = shuffle(ANIMALS);
 players.forEach((p, i) => (p.emoji = animals[i]));
 const targets = makeTargets(players.length);
+// refuse to seed a layout where one cell position repeats a person across boards
+for (let k = 0; k < 9; k++) if (new Set(targets.map(t => t[k])).size !== players.length) throw new Error(`cell ${k} repeats`);
 
 console.log(`${players.length} players`);
 if (flag === '--logins') {
@@ -91,4 +94,13 @@ players.forEach((p, i) => {
 });
 batch.set(db.doc('meta/public'), { nicknames: players.map(p => p.nickname).sort((a, b) => a.localeCompare(b, 'th')) });
 await batch.commit();
+
+// answer sheet (gitignored): every board's 9 cells by name; กลางบน is the end-of-camp guess
+const POS = ['ซ้ายบน', 'กลางบน (เดาตอนจบ)', 'ขวาบน', 'ซ้ายกลาง', 'ตรงกลาง', 'ขวากลาง', 'ซ้ายล่าง', 'กลางล่าง', 'ขวาล่าง'];
+const who = t => `${players[t].nickname} ${players[t].emoji}`;
+const map = players.map((p, i) => [`${p.nickname} ${p.emoji}`, ...targets[i].map(who)].join(','))
+  .sort((a, b) => a.localeCompare(b, 'th'));
+const mapPath = join(dirname(csvPath), 'map.csv');
+writeFileSync(mapPath, '\uFEFF' + ['ผู้เล่น', ...POS].join(',') + '\n' + map.join('\n') + '\n');
+console.log('wrote ' + mapPath);
 console.log('done');

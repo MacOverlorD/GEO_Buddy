@@ -29,6 +29,42 @@
         ],
         "createdAt": "2026-12-20T15:58:02.912Z",
         "reason": "user confirmed: keep the original cream background"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "public/style.css"
+        ],
+        "createdAt": "2026-12-28T15:04:49.724Z",
+        "reason": "user asked for gold letters in hints (.gold); metallic gradient is the gold, solid gold was unreadable on the yellow new-hint card"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-28T15:04:49.724Z",
+        "reason": "user asked for gold letters in hints (.gold); metallic gradient is the gold, solid gold was unreadable on the yellow new-hint card"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "public/admin.html"
+        ],
+        "createdAt": "2026-12-28T15:04:49.724Z",
+        "reason": "user asked for gold letters in hints (.gold); metallic gradient is the gold, solid gold was unreadable on the yellow new-hint card"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "public/bingo.html"
+        ],
+        "createdAt": "2026-12-28T15:04:49.724Z",
+        "reason": "user asked for gold letters in hints (.gold); metallic gradient is the gold, solid gold was unreadable on the yellow new-hint card"
       }
     ]
   }

@@ -12,9 +12,9 @@
 <body class="play">
 <header class="phead">
   <div class="who-row">
-    <span id="me" class="me-emo" aria-hidden="true"></span>
+    <button id="me" class="me-emo" aria-pressed="false" aria-label="ซ่อนสัตว์ของฉัน"></button>
     <div class="me-text">
-      <span class="me-label">สัตว์ของฉัน</span>
+      <span id="meLabel" class="me-label">สัตว์ของฉัน · แตะเพื่อซ่อน</span>
       <b id="nick" class="me-name"></b>
       <span id="status" class="me-status" aria-live="polite">กำลังโหลด...</span>
     </div>
@@ -38,7 +38,7 @@
 
 <script type="module">
 import { auth, db, currentUser, $ } from '/app.js';
-import { ADMIN_EMAIL, progress, nickOf } from '/game.js';
+import { ADMIN_EMAIL, progress, nickOf, hintParts } from '/game.js';
 import { signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
@@ -50,6 +50,17 @@ $('nick').textContent = nickOf(u.email);
 $('logout').onclick = () => confirm('ออกจากระบบ?') && signOut(auth).then(() => location.replace('/'));
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const hintText = text => { const s = el('span', 'hp-text'); hintParts(text).forEach(([t, gold]) => s.append(gold ? el('b', 'gold', t) : t)); return s; };
+
+// hide my own animal while showing the screen to others when trading hints; remembered on this device
+let myEmoji = '', hideMe = localStorage.getItem('hideMe') === '1';
+const showMe = () => {
+  $('me').textContent = hideMe ? '🙈' : myEmoji;
+  $('me').setAttribute('aria-pressed', hideMe);
+  $('me').setAttribute('aria-label', hideMe ? 'แสดงสัตว์ของฉัน' : 'ซ่อนสัตว์ของฉัน');
+  $('meLabel').textContent = hideMe ? 'ซ่อนสัตว์อยู่ · แตะเพื่อดู' : 'สัตว์ของฉัน · แตะเพื่อซ่อน';
+};
+$('me').onclick = () => { hideMe = !hideMe; localStorage.setItem('hideMe', hideMe ? '1' : '0'); showMe(); };
 let cells = [], selected = 0;
 let justOpened = new Set(); // keys opened by the latest snapshot, for the reveal animation
 let prevOpen = null;        // null until the first snapshot, so the initial load doesn't animate
@@ -72,7 +83,7 @@ function renderPanel() {
     if (s in c.revealed) {
       li.className = 'hcard open' + (fresh.has(k) ? ' new' : '') + (justOpened.has(k) ? ' reveal' : '');
       if (fresh.has(k)) li.append(el('span', 'tag', 'ใหม่'));
-      li.append(el('span', 'hp-text', c.revealed[s]));
+      li.append(hintText(c.revealed[s]));
     } else {
       li.className = 'hcard locked';
       li.append(lockIcon(), el('span', 'hp-text', 'ทำภารกิจเพื่อปลดล็อก'));
@@ -126,7 +137,7 @@ onSnapshot(doc(db, 'boards', u.uid), { includeMetadataChanges: true }, snap => {
   // forget hints that were closed again (admin undo), so a reopen shows as new
   seen = new Set([...seen].filter(k => open.has(k)));
   saveSeen();
-  $('me').textContent = d.me;
+  myEmoji = d.me; showMe();
   const p = progress(cells);
   $('count').textContent = p;
   $('pbar').setAttribute('aria-valuenow', p);

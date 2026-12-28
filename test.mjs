@@ -1,6 +1,6 @@
 // Run: node test.mjs
 import assert from 'node:assert/strict';
-import { makeTargets, unlock, randomReveal, openedSlots, relock, progress, emailOf, nickOf } from './public/game.js';
+import { makeTargets, unlock, randomReveal, openedSlots, relock, progress, emailOf, nickOf, hintParts } from './public/game.js';
 
 for (const n of [10, 36, 37, 38]) {
   const t = makeTargets(n);
@@ -12,7 +12,13 @@ for (const n of [10, 36, 37, 38]) {
     board.forEach(p => seen[p]++);
   });
   assert.ok(seen.every(c => c === 9), `n=${n}: everyone appears exactly 9 times`);
+  for (let k = 0; k < 9; k++) assert.equal(new Set(t.map(b => b[k])).size, n, `n=${n}: cell ${k} never repeats across boards`);
 }
+
+assert.deepEqual(hintParts('กก "ข(สีทอง)" คค "ง(สีทอง)" จ'),
+  [['กก', false], ['ข', true], ['คค', false], ['ง', true], ['จ', false]]);
+assert.deepEqual(hintParts('“ทอง(สีทอง)”'), [['ทอง', true]]);
+assert.deepEqual(hintParts('ไม่ได้ "อ้าง" อะไร (ไม่ทอง)'), [['ไม่ได้ "อ้าง" อะไร (ไม่ทอง)', false]], 'plain quotes stay as they are');
 
 let cells = Array.from({ length: 9 }, (_, i) => ({ emoji: String(i), revealed: {} }));
 const hint = (i, s) => `h${i}-${s}`;

@@ -17,13 +17,20 @@ export const shuffle = (a, rand = Math.random) => {
 };
 const pick = (a, rand) => a[Math.floor(rand() * a.length)];
 
-// Player i gets (i+d) % n for 9 random distinct offsets d:
-// nobody gets themself, and every player appears in exactly 9 boards.
+// Cell k of every board holds "the player d_k seats after me" around a randomly ordered circle,
+// so in any one cell position nobody appears on two boards, nobody gets themself,
+// and every player appears in exactly 9 boards. Cell 1 (top middle) is the end-of-camp guess.
 export function makeTargets(n, rand = Math.random) {
   if (n < 10) throw new Error('ต้องมีผู้เล่นอย่างน้อย 10 คน');
   const offs = shuffle([...Array(n - 1)].map((_, k) => k + 1), rand).slice(0, 9);
-  return [...Array(n)].map((_, i) => shuffle(offs.map(d => (i + d) % n), rand));
+  const circle = shuffle([...Array(n).keys()], rand), seat = [];
+  circle.forEach((p, s) => (seat[p] = s));
+  return [...Array(n)].map((_, i) => offs.map(d => circle[(seat[i] + d) % n]));
 }
+
+// "ว(สีทอง)" in a hint = that text in gold. Returns [[text, isGold], ...]; spaces around a gold part are markup only.
+export const hintParts = text =>
+  text.split(/\s*["“]([^"”]+?)\(สีทอง\)["”]\s*/).map((t, i) => [t, i % 2 === 1]).filter(([t]) => t);
 
 const count = c => Object.keys(c.revealed).length;
 
