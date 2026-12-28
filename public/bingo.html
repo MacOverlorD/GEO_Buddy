@@ -52,8 +52,8 @@ $('logout').onclick = () => confirm('ออกจากระบบ?') && signOu
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hintText = text => { const s = el('span', 'hp-text'); hintParts(text).forEach(([t, gold]) => s.append(gold ? el('b', 'gold', t) : t)); return s; };
 
-// hide my own animal while showing the screen to others when trading hints; remembered on this device
-let myEmoji = '', hideMe = localStorage.getItem('hideMe') === '1';
+// hide my own animal while showing the screen to others when trading hints; hidden until shown, remembered on this device
+let myEmoji = '', hideMe = localStorage.getItem('hideMe') !== '0';
 const showMe = () => {
   $('me').textContent = hideMe ? '🙈' : myEmoji;
   $('me').setAttribute('aria-pressed', hideMe);
